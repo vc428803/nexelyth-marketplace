@@ -7,8 +7,10 @@ import (
 )
 
 type Wallet struct {
-	Currency string `json:"currency"`
-	Balance  int64  `json:"balance"`
+	Currency        string `json:"currency"`
+	Balance         int64  `json:"balance"`
+	ReservedBalance int64  `json:"reserved_balance"`
+	TotalBalance    int64  `json:"total_balance"`
 }
 
 func GetWalletByUserID(
@@ -19,10 +21,29 @@ func GetWalletByUserID(
 	var wallet Wallet
 
 	err := pool.QueryRow(ctx, `
-		SELECT currency_code, balance
-		FROM wallets
-		WHERE user_id = $1
-	`, userID).Scan(&wallet.Currency, &wallet.Balance)
+		SELECT
+			w.currency_code,
+			w.balance,
+			COALESCE((
+				SELECT SUM(afh.amount)
+				FROM auction_fund_holds afh
+				WHERE afh.bidder_id = w.user_id
+				  AND afh.status = 'HELD'
+			), 0)
+		FROM wallets w
+		WHERE w.user_id = $1
+		  AND w.currency_code = 'G'
+	`, userID).Scan(
+		&wallet.Currency,
+		&wallet.Balance,
+		&wallet.ReservedBalance,
+	)
 
-	return wallet, err
+	if err != nil {
+		return wallet, err
+	}
+
+	wallet.TotalBalance = wallet.Balance + wallet.ReservedBalance
+
+	return wallet, nil
 }

@@ -20,6 +20,8 @@ import { apiUrl } from "../config/api";
 interface WalletResponse {
   currency: string;
   balance: number;
+  reserved_balance: number;
+  total_balance: number;
 }
 
 const links = [
@@ -252,22 +254,63 @@ function Navabr() {
                     </div>
 
                     {/* Wallet preview: waiting for real API */}
+
+                    {/* Wallet overview */}
                     <div className="mx-1 mt-3 rounded-lg border border-amber-600/40 bg-gradient-to-r from-[#2B2112] to-[#101E2B] p-3">
-                      <div className="flex items-center gap-2 text-amber-200">
+                      <div className="mb-3 flex items-center gap-2 text-amber-200">
                         <Coins size={19} className="text-amber-400" />
-                        <span className="text-sm font-medium">
-                          遊戲幣餘額
+                        <span className="text-sm font-semibold">
+                          遊戲幣錢包
                         </span>
                       </div>
-                      {walletLoading
-                        ? "載入中..."
-                        : wallet
-                          ? `${wallet.balance.toLocaleString()} ${wallet.currency}`
-                          : "-- G"}
-                      <p className="mt-1 text-xs text-slate-400">
-                        {wallet ? "遊戲幣錢包" : "目前無法取得錢包餘額"}
-                      </p>
+
+                      {walletLoading ? (
+                        <div className="flex items-center gap-2 text-xs text-slate-400">
+                          <Loader2 size={14} className="animate-spin" />
+                          載入中...
+                        </div>
+                      ) : wallet ? (
+                        <div className="space-y-3">
+                          <div className="rounded-md border border-cyan-800/40 bg-[#09263B]/70 p-3">
+                            <p className="text-xs text-slate-400">
+                              可動用餘額
+                            </p>
+                            <p className="mt-1 text-xl font-bold text-cyan-100">
+                              {wallet.balance.toLocaleString()} {wallet.currency}
+                            </p>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="rounded-md border border-amber-700/30 bg-[#201D1B] p-2">
+                              <p className="text-xs text-slate-400">
+                                競標保留金
+                              </p>
+                              <p className="mt-1 text-sm font-semibold text-amber-300">
+                                {wallet.reserved_balance.toLocaleString()} {wallet.currency}
+                              </p>
+                            </div>
+
+                            <div className="rounded-md border border-cyan-800/40 bg-[#09263B]/70 p-2">
+                              <p className="text-xs text-slate-400">
+                                資金合計
+                              </p>
+                              <p className="mt-1 text-sm font-semibold text-cyan-100">
+                                {wallet.total_balance.toLocaleString()} {wallet.currency}
+                              </p>
+                            </div>
+                          </div>
+
+                          <p className="text-[11px] leading-relaxed text-slate-400">
+                            競標保留金為尚未結算、暫時無法使用的資金。
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-400">
+                          目前無法取得錢包資訊
+                        </p>
+                      )}
                     </div>
+
 
                     <Link
                       role="menuitem"
