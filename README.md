@@ -115,43 +115,51 @@ Auction Worker（到期掃描與結算）
 
 拍賣 SSE 通知資料變更，**PostgreSQL 仍是最終交易狀態來源**；前端收到通知後重新讀取資料。單一 Go 實例使用 in-memory EventHub，未來多實例部署需另行設計事件廣播。
 
-## 06｜本機啟動
 
-### Backend
+## 06｜專案結構與重要入口
 
-```bash
-cd server
-go build ./...
-go run ./cmd/api
+```text
+nexelyth-marketplace/
+├── client/
+│   └── src/
+│       ├── components/
+│       │   ├── auction/
+│       │   │   └── AuctionDetailView.tsx  # 拍賣詳情 UI
+│       │   └── Navabr.tsx                 # 導覽列與錢包資訊
+│       ├── pages/
+│       │   └── auctions.$id.tsx           # 拍賣詳情、出價與 SSE
+│       └── config/
+│           └── api.ts                    # API URL 設定
+│
+├── server/
+│   ├── cmd/
+│   │   ├── api/                           # Go Server 啟動入口
+│   │   ├── settle-auction/                # 手動結算 CLI
+│   │   └── seed-wallets/                  # 測試錢包初始化
+│   ├── internal/
+│   │   ├── app/routes/                   # HTTP 路由註冊
+│   │   ├── handlers/                     # API 與 SSE Handler
+│   │   ├── repository/                   # 交易與資料存取
+│   │   ├── stream/                       # AuctionEventHub
+│   │   └── worker/                       # 到期拍賣自動結算
+│   └── migrations/                       # PostgreSQL Schema
+│
+├── docs/                                  # Roadmap 與技術文件
+└── README.md
 ```
 
-主要環境變數：
+### 核心程式碼對照
 
-```dotenv
-POSTGRES_URL=<neon-postgresql-connection-string>
-POSTGRES_PORT=3000
-JWT_SECRET=<local-secret>
-```
+- **建立拍賣與出價**：`server/internal/handlers/auction.go`
+- **交易、結算及資金保留**：`server/internal/repository/auction.go`
+- **錢包餘額與保留金統計**：`server/internal/repository/wallet_repository.go`
+- **SSE 事件管理**：`server/internal/stream/auction_event_hub.go`
+- **SSE HTTP 連線**：`server/internal/handlers/auction_sse.go`
+- **背景自動結算**：`server/internal/worker/auction_worker.go`
+- **前端即時競標**：`client/src/pages/auctions.$id.tsx`
 
-> `POSTGRES_PORT` 在目前專案是 HTTP Server 的設定名稱，並非資料庫連線埠。
+> 核心交易邏輯集中於 Repository，Handler 負責 HTTP 請求，Worker 負責到期結算，前端透過 SSE 通知與 TanStack Query 取得最新資料。
 
-### Frontend
-
-```bash
-cd client
-npm install
-npm run dev
-```
-
-### 結算 CLI
-
-```bash
-cd server
-go run ./cmd/settle-auction -listing=<auction-uuid>
-# 預設 Dry Run；加入 -execute 才會實際寫入資料庫
-```
-
-**安全提醒**：金流測試應使用隔離的 Neon 開發／測試資料庫；勿提交 `.env`、密碼或連線字串，勿在正式環境發放測試資金。
 
 ## 07｜下一階段
 
