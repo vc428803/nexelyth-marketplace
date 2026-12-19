@@ -29,10 +29,14 @@ func RegisterRoutes(
 	approutes.RegisterHealthRoutes(router)
 
 	// Todo 模組
-	approutes.RegisterTodoRoutes(router, pool)
+	if cfg.WebDir == "" {
+		approutes.RegisterTodoRoutes(router, pool)
+	}
 
 	// WebSocket 模組
-	approutes.RegisterWebSocketRoutes(router, chatRoom)
+	if cfg.WebDir == "" {
+		approutes.RegisterWebSocketRoutes(router, chatRoom)
+	}
 
 	// Auth 模組
 	approutes.RegisterAuthRoutes(router, pool, cfg)
@@ -44,15 +48,19 @@ func RegisterRoutes(
 	approutes.RegisterInventoryRoutes(router, pool, cfg, inventoryEvents, shutdown)
 
 	// Product 模組
-	approutes.RegisterProductRoutes(router, pool, productsCache)
+	approutes.RegisterProductRoutes(router, pool, productsCache, cfg.WebDir == "")
 
 	// User 模組
-	approutes.RegisterUserRoutes(router, pool)
+	if cfg.WebDir == "" {
+		approutes.RegisterUserRoutes(router, pool)
+	}
 
 	// Auction 模組
 	approutes.RegisterAuctionRoutes(router, pool, cfg, auctionHub, auctionReads)
 	// Admin 模組
-	approutes.RegisterAdminRoutes(router, pool, cfg)
+	if cfg.WebDir == "" {
+		approutes.RegisterAdminRoutes(router, pool, cfg)
+	}
 
 	// 積分獎勵模組
 	approutes.RegisterEventRoutes(router, pool, cfg)

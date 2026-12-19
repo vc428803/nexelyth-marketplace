@@ -107,6 +107,15 @@ Unity 以目前登入工作階段呼叫 `PATCH /api/inventory/:id/trade-state`�
 
 部署此版本時，先於 Marketplace PostgreSQL 依序套用至 `000020`，確認版本為 20 且 dirty 為 false，再更新 Go API 及 Web。若 API 使用 Neon 的 pooled 連線，另將 `POSTGRES_LISTEN_URL` 設為同一資料庫的 direct 連線，供背包 SSE 使用。Web 正式建置需設定 `VITE_API_BASE_URL` 為對應的 API 位址。
 
+
+#### Web 和 API 同網域部署
+
+在 `client` 使用 `npm ci` 安裝依賴，設定 `VITE_API_BASE_URL=/marketplace-api` 後執行 `npm run build`。在 `server` 使用 `go build -o nexelyth-api ./cmd/api` 建置目標平台執行檔。將執行檔與 `client/dist` 一起放到同個長時間運行的服務。
+
+- `MARKETPLACE_WEB_DIR` 指向 `dist` 的絕對路徑，並設定 `GIN_MODE=release`、`POSTGRES_PORT`、`POSTGRES_URL`、`JWT_SECRET`。Neon pooled 連線另設 `POSTGRES_LISTEN_URL` 為同一資料庫的 direct 連線。
+- 由主機提供 HTTPS 並轉送完整路徑至 Go。首頁與選單使用 Web 路由，`/marketplace-api/` 交由 Go API 處理。若主機或反向代理啟用回應緩衝，為拍賣和背包 SSE 關閉緩衝。
+- Windows Unity 啟動前將 `MISTPATH_MARKETPLACE_API` 設為正式 HTTPS 網址加上 `/marketplace-api`，再用買賣測試帳號核對結算前後的同一筆物品 UUID。
+
 ## 05｜主要 API
 
 **身份與資產**

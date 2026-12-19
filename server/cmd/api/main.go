@@ -146,9 +146,16 @@ func main() {
 	// ========================================
 	// 8. 建立 HTTP Server
 	// ========================================
+	var httpHandler http.Handler = router
+	if cfg.WebDir != "" {
+		httpHandler, err = app.MarketplaceWeb(cfg.WebDir, router)
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
 	httpServer := &http.Server{
 		Addr:    ":" + cfg.Port,
-		Handler: router,
+		Handler: httpHandler,
 
 		// 避免客戶端長時間不送完 HTTP Headers
 		ReadHeaderTimeout: 5 * time.Second,

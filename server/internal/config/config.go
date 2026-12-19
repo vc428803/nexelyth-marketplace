@@ -13,6 +13,7 @@ type Config struct {
 	DatabaseURL string
 	Port        string
 	JWTSecret   string
+	WebDir      string
 }
 
 func Load() (*Config, error) {
@@ -28,6 +29,7 @@ func Load() (*Config, error) {
 		DatabaseURL: strings.TrimSpace(os.Getenv("POSTGRES_URL")),
 		Port:        strings.TrimSpace(os.Getenv("POSTGRES_PORT")),
 		JWTSecret:   strings.TrimSpace(os.Getenv("JWT_SECRET")),
+		WebDir:      strings.TrimSpace(os.Getenv("MARKETPLACE_WEB_DIR")),
 	}
 
 	// 移除連線字串前後可能存在的引號

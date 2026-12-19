@@ -65,14 +65,15 @@ func LoginHandler(pool *pgxpool.Pool, cfg *config.Config) gin.HandlerFunc {
 			return
 		}
 
+		c.SetSameSite(http.SameSiteLaxMode)
 		c.SetCookie(
-			"token",     // cookie 名稱
-			tokenString, // cookie 值
-			3600*24,     // maxAge，秒
-			"/",         // path
-			"",          // domain，localhost 通常留空
-			false,       // secure，本地開發先 false；正式上線 HTTPS 要 true
-			true,        // httpOnly
+			"token",          // cookie 名稱
+			tokenString,      // cookie 值
+			3600*24,          // maxAge，秒
+			"/",              // path
+			"",               // domain，localhost 通常留空
+			cfg.WebDir != "", // 正式部署透過 HTTPS
+			true,             // httpOnly
 		)
 
 		c.JSON(http.StatusOK, gin.H{

@@ -25,18 +25,19 @@ func RegisterProductRoutes(
 	router *gin.Engine,
 	pool *pgxpool.Pool,
 	productsCache *stream.ProductsCache,
+	allowWrites bool,
 ) {
 	// Products SSE：
 	router.GET("/products/stream", handlers.ProductsSseHandler(productsCache))
 
 	// 建立 product
-	router.POST("/products", handlers.CreatteProductHandler(pool))
+	if allowWrites {
+		router.POST("/products", handlers.CreatteProductHandler(pool))
+		router.PUT("/products/:id", handlers.UpdateProductHandler(pool))
+	}
 
 	// 查詢所有 products
 	router.GET("/products", handlers.GetAllProductsHandler(pool))
-
-	// 更新指定 id 的 product
-	router.PUT("/products/:id", handlers.UpdateProductHandler(pool))
 
 	// 查詢單一 product 詳細資料
 	router.GET("/products/:id", handlers.GetProductByIDHandler(pool))

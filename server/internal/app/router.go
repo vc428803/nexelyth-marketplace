@@ -20,7 +20,9 @@ func NewRouter(cfg *config.Config) *gin.Engine {
 	}
 
 	// 掛上 CORS middleware
-	router.Use(NewCorsMiddleware(cfg))
+	if cfg.WebDir == "" {
+		router.Use(NewCorsMiddleware(cfg))
+	}
 
 	return router
 }

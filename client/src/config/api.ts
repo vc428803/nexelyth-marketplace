@@ -11,7 +11,7 @@ export function sseUrl(path: string): string {
 }
 
 export function wsUrl(path: string): string {
-  const url = new URL(apiUrl(path));
+  const url = new URL(apiUrl(path), window.location.origin);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.toString();
 }
