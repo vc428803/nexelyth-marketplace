@@ -36,6 +36,9 @@ func MarketplaceWeb(directory string, api http.Handler) (http.Handler, error) {
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		if name != "" {
 			if info, err := fs.Stat(root, name); err == nil && info.Mode().IsRegular() {
+				if strings.HasPrefix(name, "nexelyth/") && path.Ext(name) == ".webp" {
+					w.Header().Set("Cache-Control", "public, max-age=3600")
+				}
 				files.ServeHTTP(w, r)
 				return
 			}
