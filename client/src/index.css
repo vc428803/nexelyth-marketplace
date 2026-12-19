@@ -1,6 +1,28 @@
 @import url("https://fonts.googleapis.com/css2?family=Rethink+Sans:ital,wght@0,400..800;1,400..800&display=swap");
 @import "tailwindcss";
 
+:root {
+  --artwork-member-background: url("/nexelyth/auth/member-background-mobile.webp");
+  --artwork-member-sidebar: url("/nexelyth/auth/member-sidebar-mobile.webp");
+  --artwork-parchment-panel: url("/nexelyth/auth/parchment-panel-mobile.webp");
+  --artwork-rune-divider: url("/nexelyth/auth/rune-divider-mobile.webp");
+  --artwork-login-button: url("/nexelyth/auth/login-button-mobile.webp");
+  --artwork-register-button: url("/nexelyth/auth/register-button-mobile.webp");
+  --artwork-auction-hall: url("/nexelyth/auction/nexelyth-auction-hall-bg-mobile.webp");
+}
+
+@media (min-width: 768px) {
+  :root {
+    --artwork-member-background: url("/nexelyth/auth/member-background-desktop.webp");
+    --artwork-member-sidebar: url("/nexelyth/auth/member-sidebar-desktop.webp");
+    --artwork-parchment-panel: url("/nexelyth/auth/parchment-panel-desktop.webp");
+    --artwork-rune-divider: url("/nexelyth/auth/rune-divider-desktop.webp");
+    --artwork-login-button: url("/nexelyth/auth/login-button-desktop.webp");
+    --artwork-register-button: url("/nexelyth/auth/register-button-desktop.webp");
+    --artwork-auction-hall: url("/nexelyth/auction/nexelyth-auction-hall-bg-desktop.webp");
+  }
+}
+
 * {
   font-family: "Rethink Sans", sans-serif;
 }

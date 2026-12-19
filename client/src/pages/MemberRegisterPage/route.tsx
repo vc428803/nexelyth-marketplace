@@ -15,8 +15,6 @@ type MemberMenu = {
   icon: typeof LogIn;
 };
 
-const AUTH_ASSETS = "/nexelyth/auth";
-
 const MENUS = [
   {
     label: "會員登入",
@@ -54,7 +52,7 @@ function MemberRegisterPageLayout() {
     text-[#e8dfcf]
   "
       style={{
-        backgroundImage: `linear-gradient(90deg, rgba(3,10,20,.76), rgba(3,10,20,.38)), url("${AUTH_ASSETS}/member-background.png")`,
+        backgroundImage: `linear-gradient(90deg, rgba(3,10,20,.76), rgba(3,10,20,.38)), var(--artwork-member-background)`,
       }}
     >
       <div className="mx-auto max-w-[1250px] px-4 py-8 md:px-8 md:py-12">
@@ -72,7 +70,7 @@ function MemberRegisterPageLayout() {
           <aside
             className="relative min-h-[220px] bg-contain bg-top bg-no-repeat px-7 pb-14 pt-12 md:min-h-[680px]"
             style={{
-              backgroundImage: `url("${AUTH_ASSETS}/member-sidebar.png")`,
+              backgroundImage: "var(--artwork-member-sidebar)",
             }}
           >
             <h2 className="mb-7 text-center text-2xl font-semibold tracking-widest text-[#f1cf91]">
@@ -122,7 +120,7 @@ function MemberRegisterPageLayout() {
     text-[#3c2b20]
   "
               style={{
-                backgroundImage: `url("${AUTH_ASSETS}/parchment-panel.png")`,
+                backgroundImage: "var(--artwork-parchment-panel)",
               }}
             >
               <div className="relative z-10">
@@ -133,7 +131,7 @@ function MemberRegisterPageLayout() {
             <div
               className="mx-auto mt-3 h-12 w-full max-w-[360px] bg-contain bg-center bg-no-repeat"
               style={{
-                backgroundImage: `url("${AUTH_ASSETS}/rune-divider.png")`,
+                backgroundImage: "var(--artwork-rune-divider)",
               }}
               aria-hidden="true"
             />

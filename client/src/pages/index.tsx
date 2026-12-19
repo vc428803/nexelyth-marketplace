@@ -4,9 +4,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import Carousel from "../components/Carousel";
 import GuildExchangeSection from "../components/Home/GuildExchangeSection";
 
-const slides: string[] = [
-  "/nexelyth/banner/nexelyth-main.png",
-  "/nexelyth/banner/opening-line-campaign.png",
+const slides = [
+  "/nexelyth/banner/nexelyth-main",
+  "/nexelyth/banner/opening-line-campaign",
 ];
 
 function Home() {

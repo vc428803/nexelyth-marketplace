@@ -114,7 +114,7 @@ export default function AuctionDetailView({
   return (
     <main className="relative isolate min-h-[calc(100dvh-70px)] overflow-hidden bg-[#030b17] px-4 pb-12 pt-6 text-slate-100 sm:px-7 lg:px-10">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center opacity-30"
-        style={{ backgroundImage: "linear-gradient(90deg,#030b17cc,#030b1788),url('/nexelyth/auction/nexelyth-auction-hall-bg.png')" }} />
+        style={{ backgroundImage: "linear-gradient(90deg,#030b17cc,#030b1788),var(--artwork-auction-hall)" }} />
       <div className="mx-auto max-w-[1500px]">
         <button type="button" onClick={onBack} className="mb-5 inline-flex items-center gap-2 text-sm text-cyan-200 hover:text-amber-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
           <ArrowLeft size={17} /> 返回競拍殿堂

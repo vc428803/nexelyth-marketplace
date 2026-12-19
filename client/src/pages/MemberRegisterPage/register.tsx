@@ -194,7 +194,8 @@ function RegisterPage() {
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[url('/nexelyth/auth/register-button.png')] bg-contain bg-center bg-no-repeat drop-shadow-[0_5px_10px_rgba(0,0,0,0.35)] transition-[filter] duration-200 group-hover:brightness-110"
+            style={{ backgroundImage: "var(--artwork-register-button)" }}
+            className="pointer-events-none absolute inset-0 bg-contain bg-center bg-no-repeat drop-shadow-[0_5px_10px_rgba(0,0,0,0.35)] transition-[filter] duration-200 group-hover:brightness-110"
           />
 
           <span className="relative z-10 text-base font-semibold tracking-wide text-white drop-shadow-[0_2px_3px_rgba(0,0,0,0.95)]">

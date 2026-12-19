@@ -155,9 +155,9 @@ function LoginPage() {
         >
           <span
             aria-hidden="true"
+            style={{ backgroundImage: "var(--artwork-login-button)" }}
             className="
       pointer-events-none absolute inset-0
-      bg-[url('/nexelyth/auth/login-button.png')]
       bg-contain bg-center bg-no-repeat
       drop-shadow-[0_5px_10px_rgba(0,0,0,0.4)]
       transition-[filter] duration-200

@@ -21,7 +21,7 @@ export default function GuildExchangeSection() {
       "
       style={{
         backgroundImage:
-          "linear-gradient(180deg,rgba(3,10,20,.83),rgba(3,10,20,.72)),url('/nexelyth/auth/member-background.png')",
+          "linear-gradient(180deg,rgba(3,10,20,.83),rgba(3,10,20,.72)),var(--artwork-member-background)",
       }}
     >
       {/* 背景裝飾光暈 */}

@@ -55,7 +55,7 @@ function resolveAuctionImage(listing: AuctionListing): string {
 }
 
 const FRAME_URL =
-  "/nexelyth/auction/nexelyth-auction-card-frame.png";
+  "/nexelyth/auction/nexelyth-auction-card-frame";
 
 const DEMO_ITEMS: AuctionCardItem[] = Array.from(
   { length: 6 },
@@ -111,12 +111,16 @@ function AuctionCard({ item, now }: AuctionCardProps) {
     <div className="relative h-full w-full select-none">
 
       {/* 金藍卡框：底層 */}
-      <img
-        src={FRAME_URL}
-        alt=""
-        draggable={false}
-        className="pointer-events-none absolute inset-0 z-0 h-full w-full object-fill"
-      />
+      <picture>
+        <source media="(min-width: 768px)" type="image/webp" srcSet={`${FRAME_URL}-desktop.webp`} />
+        <source type="image/webp" srcSet={`${FRAME_URL}-mobile.webp`} />
+        <img
+          src={`${FRAME_URL}.png`}
+          alt=""
+          draggable={false}
+          className="pointer-events-none absolute inset-0 z-0 h-full w-full object-fill"
+        />
+      </picture>
 
       {/* 只有真實商品且有圖片時才顯示 */}
       {!item.isDemo && item.src && (
@@ -316,7 +320,7 @@ function Aution() {
         className="pointer-events-none absolute inset-0 -z-10 bg-center bg-cover bg-no-repeat"
         style={{
           backgroundImage:
-            "linear-gradient(rgba(3,10,22,0.12),rgba(3,10,22,0.25)), url('/nexelyth/auction/nexelyth-auction-hall-bg.png')",
+            "linear-gradient(rgba(3,10,22,0.12),rgba(3,10,22,0.25)), var(--artwork-auction-hall)",
         }}
       />
 

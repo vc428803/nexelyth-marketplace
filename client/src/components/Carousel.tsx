@@ -57,12 +57,17 @@ export default function Carousel({
             key={`${src}-${index}`}
             className="h-full w-full shrink-0"
           >
-            <img
-              src={src}
-              alt={`NEXELYTH 活動 Banner ${index + 1}`}
-              className="h-full w-full object-cover object-center"
-              loading={index === 0 ? "eager" : "lazy"}
-            />
+            <picture className="block h-full w-full">
+              <source media="(min-width: 768px)" type="image/webp" srcSet={`${src}-desktop.webp`} />
+              <source type="image/webp" srcSet={`${src}-mobile.webp`} />
+              <img
+                src={`${src}.png`}
+                alt={`NEXELYTH 活動 Banner ${index + 1}`}
+                className="h-full w-full object-cover object-center"
+                loading={index === 0 ? "eager" : "lazy"}
+                fetchPriority={index === 0 ? "high" : "low"}
+              />
+            </picture>
           </div>
         ))}
       </div>
