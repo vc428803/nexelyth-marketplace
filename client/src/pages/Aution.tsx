@@ -42,9 +42,16 @@ const AZURE_SWORD_IMAGE =
   "/nexelyth/items/weapons/nexelyth-azure-knight-sword.png";
 
 // 暫時用於 Prototype，未來改由雲端 image_url 提供
+const FORGED_SWORD_IMAGE =
+  "/nexelyth/items/weapons/forged-short-sword-icon-v02.webp";
+
 function resolveAuctionImage(listing: AuctionListing): string {
   if (listing.item_image_url) {
     return listing.item_image_url;
+  }
+
+  if (listing.item_name === "鍛鋼短劍") {
+    return FORGED_SWORD_IMAGE;
   }
 
   if (listing.item_name === "蒼藍騎士劍") {
@@ -125,7 +132,11 @@ function AuctionCard({ item, now }: AuctionCardProps) {
       {/* 只有真實商品且有圖片時才顯示 */}
       {!item.isDemo && item.src && (
         <img
-          src={item.src}
+            src={item.src}
+            onError={({ currentTarget }) => {
+              if (item.alt === "鍛鋼短劍" && currentTarget.getAttribute("src") !== FORGED_SWORD_IMAGE)
+                currentTarget.src = FORGED_SWORD_IMAGE;
+            }}
           alt={item.alt}
           draggable={false}
           className="pointer-events-none absolute left-[18%] top-[12%] z-10 h-[57%] w-[64%] object-contain"
