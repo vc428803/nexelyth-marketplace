@@ -18,6 +18,11 @@ func RegisterInventoryRoutes(
 	inventoryEvents *stream.InventoryEvents,
 	shutdown context.Context,
 ) {
+	tutorial := router.Group("/api/quests/orchard")
+	tutorial.GET("", handlers.OrchardTutorialHandler(pool, cfg, 0))
+	tutorial.POST("/begin", handlers.OrchardTutorialHandler(pool, cfg, 1))
+	tutorial.POST("/practice", handlers.OrchardTutorialHandler(pool, cfg, 2))
+	tutorial.POST("/claim", handlers.OrchardTutorialHandler(pool, cfg, 3))
 	router.GET("/api/inventory/me/events", handlers.InventorySSEHandler(cfg, inventoryEvents, shutdown))
 	router.PATCH("/api/inventory/:id/trade-state", handlers.SetInventoryTradeStateHandler(pool, cfg))
 	router.PATCH("/api/inventory/:id/equipment", handlers.SetInventoryEquipmentHandler(pool, cfg))
