@@ -18,7 +18,11 @@ export default function InventoryItemDialog({
   if (!item) return null;
 
   const canTrade =
-    item.is_tradeable && item.status === "AVAILABLE";
+    item.is_tradeable && item.status === "TRADE_READY";
+  const tradeStatus = item.status === "EQUIPPED" ? "遊戲中已裝備" :
+    item.status === "LISTED" ? "拍賣進行中" :
+    canTrade ? "遊戲已鎖定 · 待刊登" :
+    item.is_tradeable ? "請先在遊戲背包鎖定，再回到這裡刊登" : "此物品不可交易";
 
   return (
     <div
@@ -75,7 +79,7 @@ export default function InventoryItemDialog({
               {item.item_code} · {item.category}
             </p>
             <p className="mt-2 text-sm text-cyan-300">
-              {canTrade ? "可交易" : "目前不可交易"}
+              {tradeStatus}
             </p>
           </div>
         </div>
@@ -91,7 +95,7 @@ export default function InventoryItemDialog({
         <div className="mt-6 grid grid-cols-2 gap-3">
           <button
             type="button"
-            disabled={!canTrade}
+            disabled={!item.is_tradeable || item.status !== "AVAILABLE"}
             onClick={() => onSell(item)}
             className="flex items-center justify-center gap-2 rounded-lg border border-cyan-600 bg-[#123853] px-3 py-3 text-sm text-cyan-100 hover:bg-[#195173] disabled:cursor-not-allowed disabled:opacity-40"
           >

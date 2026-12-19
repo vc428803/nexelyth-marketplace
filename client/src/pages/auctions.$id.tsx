@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { apiUrl } from "../config/api";
+import { AuthContext } from "../context/auth-context-def";
 import AuctionDetailView, {
   type AuctionDetailBid,
   type AuctionDetailListing,
@@ -77,19 +78,33 @@ async function fetchAuctionDetail(
 
 
 
-function AuctionDetailPage() {
+function AuctionDetailRoute() {
   const { id } = Route.useParams();
+  return <AuctionDetailPage key={id} id={id} />;
+}
+
+function AuctionDetailPage({ id }: { id: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [bidError, setBidError] = useState("");
+  const [acceptedBid, setAcceptedBid] = useState<number | null>(null);
+  const bidInFlight = useRef(false);
+  const userId = useContext(AuthContext)?.userInfo?.id;
 
   const auctionQuery = useQuery({
     queryKey: ["auction", id],
     queryFn: ({ signal }) => fetchAuctionDetail(id, signal),
     staleTime: 0,
     refetchOnWindowFocus: true,
+    refetchInterval: ({ state }) => {
+      const listing = state.data?.listing;
+      if (listing?.status !== "active") return false;
+      const remaining = Date.parse(listing.end_time) - Date.now();
+      return Math.min(30000, Math.max(3000, remaining));
+    },
+    refetchIntervalInBackground: true,
   });
 
   // SSE 訂閱：收到競標事件後重新查詢
@@ -108,34 +123,30 @@ function AuctionDetailPage() {
       void queryClient.invalidateQueries({ queryKey });
     };
 
-    const handleBidUpdated = (event: MessageEvent) => {
-      console.log("Auction bid updated:", event.data);
-
+    const handleAuctionChange = (event: Event) => {
       void queryClient.invalidateQueries({ queryKey });
+      if (event.type === "auction.completed" || event.type === "auction.expired") {
+        window.dispatchEvent(new Event("wallet:updated"));
+      }
     };
-
-    eventSource.addEventListener(
-      "auction.bid.updated",
-      handleBidUpdated,
-    );
+    for (const name of ["auction.bid.updated", "auction.completed", "auction.expired"]) {
+      eventSource.addEventListener(name, handleAuctionChange);
+    }
 
     eventSource.onerror = () => {
       console.warn("Auction SSE connection interrupted");
     };
 
     return () => {
-      eventSource.removeEventListener(
-        "auction.bid.updated",
-        handleBidUpdated,
-      );
       eventSource.close();
     };
   }, [id, queryClient]);
 
   // 呼叫 Go 後端提交出價
-  async function handlePlaceBid(amount: number) {
-    if (isSubmitting) return;
+  async function handlePlaceBid(amount: number, raiseOwnBid: boolean) {
+    if (bidInFlight.current) return;
 
+    bidInFlight.current = true;
     setIsSubmitting(true);
     setBidError("");
 
@@ -150,6 +161,7 @@ function AuctionDetailPage() {
           },
           body: JSON.stringify({
             bid_amount: amount,
+            raise_own_bid: raiseOwnBid,
           }),
         },
       );
@@ -165,7 +177,7 @@ function AuctionDetailPage() {
         );
       }
 
-      console.log("Bid placed successfully:", result.message);
+      setAcceptedBid(amount);
 
       // 出價成功後同步錢包餘額
       window.dispatchEvent(new Event("wallet:updated"));
@@ -177,18 +189,14 @@ function AuctionDetailPage() {
           ? err.message
           : "出價失敗，請稍後再試",
       );
-      return;
     } finally {
-      setIsSubmitting(false);
-    }
-
-    // 出價交易已成功；資料刷新失敗不應顯示成出價失敗
-    try {
-      await queryClient.invalidateQueries({
-        queryKey: ["auction", id],
-      });
-    } catch (err) {
-      console.error("Auction refresh failed:", err);
+      // 重新取得伺服器狀態後才解除提交鎖定。
+      try {
+        await queryClient.invalidateQueries({ queryKey: ["auction", id] });
+      } finally {
+        bidInFlight.current = false;
+        setIsSubmitting(false);
+      }
     }
   }
 
@@ -224,11 +232,13 @@ function AuctionDetailPage() {
       onPlaceBid={handlePlaceBid}
       isSubmitting={isSubmitting}
       bidError={bidError}
+      acceptedBid={acceptedBid}
+      isLeading={!!userId && auctionQuery.data.listing.highest_bidder_id === userId}
     />
   );
 }
 
 
 export const Route = createFileRoute("/auctions/$id")({
-  component: AuctionDetailPage,
+  component: AuctionDetailRoute,
 });

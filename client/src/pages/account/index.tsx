@@ -205,6 +205,11 @@ function AccountPage() {
                                 )}
                               </div>
 
+                              {item.status === "TRADE_READY" && (
+                                <span className="absolute right-2 top-2 z-40 rounded bg-amber-300 px-2 py-1 text-[10px] font-semibold text-slate-900">
+                                  待刊登
+                                </span>
+                              )}
                               {/* 物品名稱 */}
                               <div className="absolute bottom-[8%] left-[12%] right-[12%] z-30 text-center">
                                 <span className="block truncate text-[10px] font-semibold text-amber-100 drop-shadow-[0_2px_4px_#000] sm:text-xs">

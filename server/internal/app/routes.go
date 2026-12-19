@@ -2,9 +2,11 @@ package app
 
 // app 去 import routes
 import (
+	"context"
 	approutes "todo_api/internal/app/routes"
 	"todo_api/internal/chat"
 	"todo_api/internal/config"
+	"todo_api/internal/repository"
 	"todo_api/internal/stream"
 
 	"github.com/gin-gonic/gin"
@@ -19,6 +21,9 @@ func RegisterRoutes(
 	chatRoom *chat.Room,
 	productsCache *stream.ProductsCache,
 	auctionHub *stream.AuctionEventHub, // 新增：拍賣事件中心
+	auctionReads *repository.AuctionReads,
+	inventoryEvents *stream.InventoryEvents,
+	shutdown context.Context,
 ) {
 	// 基礎健康檢查 / 根路由
 	approutes.RegisterHealthRoutes(router)
@@ -36,7 +41,7 @@ func RegisterRoutes(
 	approutes.RegisterWalletRoutes(router, pool, cfg)
 
 	// Marketplace Inventory 模組
-	approutes.RegisterInventoryRoutes(router, pool, cfg)
+	approutes.RegisterInventoryRoutes(router, pool, cfg, inventoryEvents, shutdown)
 
 	// Product 模組
 	approutes.RegisterProductRoutes(router, pool, productsCache)
@@ -45,7 +50,7 @@ func RegisterRoutes(
 	approutes.RegisterUserRoutes(router, pool)
 
 	// Auction 模組
-	approutes.RegisterAuctionRoutes(router, pool, cfg, auctionHub)
+	approutes.RegisterAuctionRoutes(router, pool, cfg, auctionHub, auctionReads)
 	// Admin 模組
 	approutes.RegisterAdminRoutes(router, pool, cfg)
 

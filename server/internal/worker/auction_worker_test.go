@@ -36,7 +36,7 @@ func TestPublishAuctionSettlementEvent(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			hub := stream.NewAuctionEventHub()
+			hub := stream.NewAuctionEventHub(nil)
 			listingID := "test-auction"
 
 			subscriber := hub.Subscribe(listingID)

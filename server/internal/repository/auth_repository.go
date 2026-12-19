@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 	"todo_api/internal/models"
-	"todo_api/internal/utils"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -15,8 +14,6 @@ func GetUserByEmail(pool *pgxpool.Pool, email string) (*models.User, error) {
 	var cancel context.CancelFunc
 	ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-
-	utils.PerformOperation(ctx)
 
 	var query string = `
 		SELECT id, email, password, created_at, updated_at

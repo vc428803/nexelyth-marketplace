@@ -1,5 +1,5 @@
 
-export type InventoryStatus = "AVAILABLE" | "LISTED";
+export type InventoryStatus = "AVAILABLE" | "TRADE_READY" | "LISTED" | "EQUIPPED";
 
 export type InventoryCategory =
   | "equipment"

@@ -14,6 +14,7 @@ export type AuctionDetailListing = {
   category?: string | null;
   item_code?: string | null;
   current_price: number;
+  highest_bidder_id?: string | null;
   starting_price: number;
   min_increment: number;
   status: string;
@@ -31,9 +32,11 @@ type Props = {
   listing: AuctionDetailListing;
   bids: AuctionDetailBid[];
   onBack: () => void;
-  onPlaceBid?: (amount: number) => void | Promise<void>;
+  onPlaceBid?: (amount: number, raiseOwnBid: boolean) => void | Promise<void>;
   isSubmitting?: boolean;
   bidError?: string | null;
+  acceptedBid?: number | null;
+  isLeading?: boolean;
   currencyLabel?: string;
 };
 
@@ -60,22 +63,22 @@ export default function AuctionDetailView({
   onPlaceBid,
   isSubmitting = false,
   bidError,
+  acceptedBid,
+  isLeading = false,
   currencyLabel = "",
 }: Props) {
   const [now, setNow] = useState(() => Date.now());
   const [imageFailed, setImageFailed] = useState(false);
   const minBid = useMemo(() => listing.current_price + listing.min_increment, [listing.current_price, listing.min_increment]);
   const [amount, setAmount] = useState(() => String(listing.current_price + listing.min_increment));
+  const [raiseAtPrice, setRaiseAtPrice] = useState<number | null>(null);
+  const raising = isLeading && raiseAtPrice === listing.current_price;
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
   useEffect(() => setImageFailed(false), [listing.item_image_url]);
-  // Keep amount valid when a competing bid changes the current price.
-  useEffect(() => {
-    setAmount((current) => Number(current) >= minBid ? current : String(minBid));
-  }, [minBid]);
 
   const endMs = new Date(listing.end_time).getTime();
   const active = listing.status.toLowerCase() === "active" && Number.isFinite(endMs) && endMs > now;
@@ -97,6 +100,7 @@ export default function AuctionDetailView({
     !!onPlaceBid &&
     active &&
     !isSubmitting &&
+    (!isLeading || raising) &&
     validAmount(parsedAmount) &&
     parsedAmount >= minBid;
 
@@ -105,7 +109,7 @@ export default function AuctionDetailView({
 
     if (!onPlaceBid || !canSubmit) return;
 
-    await onPlaceBid(parsedAmount);
+    await onPlaceBid(parsedAmount, raising);
   }
   return (
     <main className="relative isolate min-h-[calc(100dvh-70px)] overflow-hidden bg-[#030b17] px-4 pb-12 pt-6 text-slate-100 sm:px-7 lg:px-10">
@@ -145,7 +149,23 @@ export default function AuctionDetailView({
               <div className="flex items-center justify-between text-sm"><span className="text-slate-400">最低加價金額</span><span>{currencyLabel}{formatAmount(listing.min_increment)}</span></div>
             </div>
 
-            {active ? (
+            {active && acceptedBid != null && (
+              <p role="status" className="mt-4 text-sm text-emerald-300">
+                已接受你的出價 {currencyLabel}{formatAmount(acceptedBid)}
+              </p>
+            )}
+            {active && isLeading && !raising ? (
+              <div className="mt-6 space-y-3">
+                <p role="status" className="text-emerald-300">
+                  你目前以 {currencyLabel}{formatAmount(listing.current_price)} 領先。
+                </p>
+                <button type="button" disabled={isSubmitting} className="rounded-lg border border-cyan-700 px-4 py-2 text-cyan-200"
+                  onClick={() => { setAmount(""); setRaiseAtPrice(listing.current_price); }}>
+                  我要再次加價
+                </button>
+                {bidError && <p role="alert" className="text-sm text-rose-300">{bidError}</p>}
+              </div>
+            ) : active ? (
               <form onSubmit={submit} className="mt-6 space-y-3">
                 <label htmlFor="nexelyth-bid-amount" className="block text-sm font-semibold text-amber-200">出價金額</label>
                 <div className="flex flex-col gap-3 sm:flex-row">
@@ -166,7 +186,7 @@ export default function AuctionDetailView({
                       ? "提交中…"
                       : !onPlaceBid
                         ? "出價功能待接入"
-                        : "出價競標"}
+                        : raising ? "確認再次加價" : "出價競標"}
                   </button>
                 </div>
                 <p className="text-xs text-slate-400">最低有效出價：{currencyLabel}{formatAmount(minBid)}。最終金額及資格由後端重新驗證。</p>

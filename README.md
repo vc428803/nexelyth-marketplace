@@ -31,7 +31,7 @@ NEXELYTH Marketplace 是面向遊戲玩家的 Web 虛擬資產交易平台，整
 
 - **Frontend**：React、TypeScript、Vite、Tailwind CSS、TanStack Router、TanStack Query。
 - **Backend**：Go、Gin、pgx/v5、pgxpool。
-- **Database**：Neon PostgreSQL、Migration（既有版本至 `000015`）。
+- **Database**：Neon PostgreSQL、Migration（此版本包含至 `000020`）。
 - **Authentication**：bcrypt、JWT、HttpOnly Cookie。
 - **Realtime**：SSE（拍賣／商品）、既有 WebSocket。
 - **Background Job**：Go Worker、`context.Context`、Graceful Shutdown。
@@ -54,7 +54,7 @@ Auction Worker（到期掃描與結算）
 
 ### 拍賣與競標
 
-1. 賣家刊登持有且可交易的物品；交易中將物品標記為 `LISTED`。
+1. 賣家先在 Unity 背包鎖定持有且可交易的物品，狀態改為 `TRADE_READY`。以相同帳號開啟網頁資產中心後可競拍刊登，交易中將物品標記為 `LISTED`。
 2. 買家出價時鎖定拍賣及相關錢包資料，檢查出價規則與可用餘額。
 3. 新出價成立後，保留新買家資金；原最高出價者的資金進入釋放流程。
 4. Transaction 提交後發布 `auction.bid.updated`，前端重新取得最新拍賣與出價紀錄。
@@ -100,6 +100,12 @@ Auction Worker（到期掃描與結算）
 ```
 
 已建立 1 位賣家與 3 位買家供多視窗測試。測試資金調整透過 `wallet_transactions` 留存 `ADJUSTMENT` 或 `INITIAL_GRANT` 紀錄；請勿將測試發幣流程用於正式環境。
+
+### 遊戲鎖定與撤回
+
+Unity 以目前登入工作階段呼叫 `PATCH /api/inventory/:id/trade-state`，傳入 `status: TRADE_READY` 將物品設為待刊登。傳入 `status: AVAILABLE` 可在刊登前撤回。Marketplace 會驗證物品所有人、交易資格及目前狀態。網頁正式刊登時才會建立公開拍賣，並在同一筆交易將物品改為 `LISTED`。
+
+部署此版本時，先於 Marketplace PostgreSQL 依序套用至 `000020`，確認版本為 20 且 dirty 為 false，再更新 Go API 及 Web。若 API 使用 Neon 的 pooled 連線，另將 `POSTGRES_LISTEN_URL` 設為同一資料庫的 direct 連線，供背包 SSE 使用。Web 正式建置需設定 `VITE_API_BASE_URL` 為對應的 API 位址。
 
 ## 05｜主要 API
 

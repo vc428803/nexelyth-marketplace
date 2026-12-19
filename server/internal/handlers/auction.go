@@ -136,11 +136,11 @@ func GetAuctionListingsHandler(pool *pgxpool.Pool) gin.HandlerFunc {
 }
 
 // 取得單一拍賣商品詳情
-func GetAuctionListingByIDHandler(pool *pgxpool.Pool) gin.HandlerFunc {
+func GetAuctionListingByIDHandler(reads *repository.AuctionReads) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		listingID := c.Param("id")
 
-		listing, err := repository.GetAuctionListingByID(pool, listingID)
+		listing, err := reads.Listing(c.Request.Context(), listingID)
 		if err != nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "auction listing not found"})
 			return
@@ -188,6 +188,7 @@ func PlaceBidHandler(
 			listingID,
 			userID,
 			req.BidAmount,
+			req.RaiseOwnBid,
 		)
 
 		if err != nil {
@@ -213,11 +214,11 @@ func PlaceBidHandler(
 }
 
 // 取得某個拍賣商品的所有出價紀錄
-func GetAuctionBidsHandler(pool *pgxpool.Pool) gin.HandlerFunc {
+func GetAuctionBidsHandler(reads *repository.AuctionReads) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		listingID := c.Param("id")
 
-		bids, err := repository.GetAuctionBidsByListingID(pool, listingID)
+		bids, err := reads.Bids(c.Request.Context(), listingID)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return

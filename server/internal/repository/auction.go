@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"todo_api/internal/models"
-	"todo_api/internal/utils"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -85,7 +84,7 @@ func CreateAuctionListing(
 		return nil, ErrAuctionItemNotOwned
 	}
 
-	if !isTradeable || status != "AVAILABLE" {
+	if !isTradeable || status != "TRADE_READY" {
 		return nil, ErrAuctionItemUnavailable
 	}
 
@@ -180,7 +179,7 @@ func CreateAuctionListing(
             updated_at = NOW()
         WHERE id = $1
           AND owner_id = $2
-          AND status = 'AVAILABLE'
+          AND status = 'TRADE_READY'
     `, req.InventoryItemID, sellerID)
 
 	if err != nil {
@@ -204,8 +203,6 @@ func CreateAuctionListing(
 func GetAuctionListings(pool *pgxpool.Pool) ([]models.AuctionListing, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-
-	utils.PerformOperation(ctx)
 
 	query := `
 		SELECT
@@ -274,11 +271,9 @@ func GetAuctionListings(pool *pgxpool.Pool) ([]models.AuctionListing, error) {
 }
 
 // 根據 id 取得單一拍賣商品
-func GetAuctionListingByID(pool *pgxpool.Pool, listingID string) (*models.AuctionListing, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+func GetAuctionListingByID(ctx context.Context, pool *pgxpool.Pool, listingID string) (*models.AuctionListing, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-
-	utils.PerformOperation(ctx)
 
 	query := `
 		SELECT
@@ -328,11 +323,9 @@ func GetAuctionListingByID(pool *pgxpool.Pool, listingID string) (*models.Auctio
 }
 
 // GetAuctionBidsByListingID 取得某一筆拍賣商品的所有出價紀錄
-func GetAuctionBidsByListingID(pool *pgxpool.Pool, listingID string) ([]models.AuctionBid, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+func GetAuctionBidsByListingID(ctx context.Context, pool *pgxpool.Pool, listingID string) ([]models.AuctionBid, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-
-	utils.PerformOperation(ctx)
 
 	query := `
 		SELECT
@@ -380,7 +373,7 @@ func GetAuctionBidsByListingID(pool *pgxpool.Pool, listingID string) ([]models.A
 
 // PlaceBid 建立一筆出價，並同步更新 auction_listings 的 current_price / highest_bidder_id
 // 這裡一定要用 transaction，避免多人同時出價造成資料不一致
-func PlaceBid(pool *pgxpool.Pool, listingID string, bidderID string, bidAmount int64) error {
+func PlaceBid(pool *pgxpool.Pool, listingID string, bidderID string, bidAmount int64, raiseOwnBid bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
@@ -428,6 +421,9 @@ func PlaceBid(pool *pgxpool.Pool, listingID string, bidderID string, bidAmount i
 	}
 	if currentPrice < 0 || minIncrement <= 0 {
 		return errors.New("invalid auction price configuration")
+	}
+	if highestBidder.Valid && highestBidder.String == bidderID && !raiseOwnBid {
+		return errors.New("你目前領先，請使用再次加價確認新的金額")
 	}
 	// 使用減法比較，避免 currentPrice + minIncrement 溢位
 	if bidAmount <= currentPrice ||

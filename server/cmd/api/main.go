@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"todo_api/internal/app"
 	"todo_api/internal/config"
 	"todo_api/internal/database"
+	"todo_api/internal/repository"
 	"todo_api/internal/stream"
 	"todo_api/internal/worker"
 )
@@ -54,7 +56,8 @@ func main() {
 
 	// 整個 Go Server 只建立一個 AuctionEventHub。
 	// PlaceBidHandler 與 Auction Worker 共用。
-	auctionHub := stream.NewAuctionEventHub()
+	auctionReads := repository.NewAuctionReads(pool)
+	auctionHub := stream.NewAuctionEventHub(auctionReads.Invalidate)
 
 	// ========================================
 	// 4. 啟動 Auction Background Worker
@@ -65,8 +68,17 @@ func main() {
 		context.Background(),
 	)
 
+	inventoryEvents := stream.NewInventoryEvents()
+	listenURL := strings.TrimSpace(os.Getenv("POSTGRES_LISTEN_URL"))
+	if listenURL == "" {
+		listenURL = cfg.DatabaseURL
+	}
 	var workerWG sync.WaitGroup
-	workerWG.Add(1)
+	workerWG.Add(2)
+	go func() {
+		defer workerWG.Done()
+		inventoryEvents.Listen(workerCtx, listenURL)
+	}()
 
 	go func() {
 		defer workerWG.Done()
@@ -126,6 +138,9 @@ func main() {
 		chatRoom,
 		productsCache,
 		auctionHub,
+		auctionReads,
+		inventoryEvents,
+		serverCtx,
 	)
 
 	// ========================================
@@ -188,6 +203,7 @@ func main() {
 	)
 	defer cancelShutdown()
 
+	stop()
 	log.Println("Shutting down HTTP server...")
 	// http.Server.Shutdown() 不會自動等待所有已接管的長連線（例如 WebSocket）
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {

@@ -14,6 +14,7 @@ type AuctionEvent struct {
 
 // AuctionEventHub 管理各筆拍賣的 SSE 訂閱者。
 type AuctionEventHub struct {
+	beforePublish func(string)
 	// 不同使用者可能同時訂閱或離開，Go 的 map 不能在沒有同步保護的情況下被並行修改。
 	mu sync.RWMutex
 
@@ -21,9 +22,10 @@ type AuctionEventHub struct {
 	subscribers map[string]map[chan AuctionEvent]struct{}
 }
 
-func NewAuctionEventHub() *AuctionEventHub {
+func NewAuctionEventHub(beforePublish func(string)) *AuctionEventHub {
 	return &AuctionEventHub{
-		subscribers: make(map[string]map[chan AuctionEvent]struct{}),
+		beforePublish: beforePublish,
+		subscribers:   make(map[string]map[chan AuctionEvent]struct{}),
 	}
 }
 
@@ -76,6 +78,9 @@ func (h *AuctionEventHub) Unsubscribe(
 func (h *AuctionEventHub) Publish(
 	event AuctionEvent,
 ) {
+	if h.beforePublish != nil {
+		h.beforePublish(event.ListingID)
+	}
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 

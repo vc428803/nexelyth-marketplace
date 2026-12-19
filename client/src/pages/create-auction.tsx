@@ -1,5 +1,8 @@
-
-import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  useNavigate,
+} from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -10,7 +13,7 @@ import {
   ShieldCheck,
   Sword,
 } from "lucide-react";
-
+import { apiUrl } from "../config/api";
 import { getMyInventory } from "../api/inventory";
 import type { InventoryItem } from "../types/inventory";
 
@@ -41,6 +44,10 @@ const categoryLabels: Record<string, string> = {
 
 function CreateAuctionListingPage() {
   const { inventory_item_id } = Route.useSearch();
+  const navigate = useNavigate();
+
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   const [item, setItem] = useState<InventoryItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -78,8 +85,8 @@ function CreateAuctionListingPage() {
           throw new Error("找不到指定物品，或此物品不屬於目前帳號。");
         }
 
-        if (!selected.is_tradeable || selected.status !== "AVAILABLE") {
-          throw new Error("此物品目前不可進行競拍刊登。");
+        if (!selected.is_tradeable || selected.status !== "TRADE_READY") {
+          throw new Error("請先在遊戲背包鎖定這件可交易物品，再回到此處刊登。");
         }
 
         if (!controller.signal.aborted) {
@@ -158,6 +165,64 @@ function CreateAuctionListingPage() {
     setStep("confirm");
   };
 
+
+  const handleCreateAuction = async () => {
+    if (!item || submitting) return;
+
+    // 再次驗證資料，避免確認畫面停留過久
+    if (!validateForm()) {
+      setStep("form");
+      return;
+    }
+
+    setSubmitting(true);
+    setSubmitError("");
+
+    try {
+      const response = await fetch(apiUrl("/auctions"), {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          inventory_item_id: item.id,
+          starting_price: Number(formData.startingPrice),
+          min_increment: Number(formData.minIncrement),
+          end_time: new Date(formData.endTime).toISOString(),
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          result.error || "建立拍賣失敗",
+        );
+      }
+
+      const listingId = result.data?.id;
+
+      if (!listingId) {
+        throw new Error("拍賣已送出，但回應缺少拍賣 ID，請先確認刊登結果");
+      }
+
+      await navigate({
+        to: "/auctions/$id",
+        params: { id: listingId },
+      });
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "建立拍賣時發生未知錯誤",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+
   const fieldClass =
     "w-full rounded-lg border border-cyan-800 bg-[#081a2c] px-4 py-3 text-slate-100 outline-none transition focus:border-amber-400";
 
@@ -203,13 +268,12 @@ function CreateAuctionListingPage() {
             return (
               <div
                 key={number}
-                className={`rounded-lg border px-3 py-3 text-center text-sm ${
-                  active
-                    ? "border-amber-500 bg-amber-900/20 text-amber-200"
-                    : completed
-                      ? "border-cyan-700 bg-cyan-950/30 text-cyan-300"
-                      : "border-slate-800 bg-[#091827] text-slate-500"
-                }`}
+                className={`rounded-lg border px-3 py-3 text-center text-sm ${active
+                  ? "border-amber-500 bg-amber-900/20 text-amber-200"
+                  : completed
+                    ? "border-cyan-700 bg-cyan-950/30 text-cyan-300"
+                    : "border-slate-800 bg-[#091827] text-slate-500"
+                  }`}
               >
                 <div className="mb-1 flex justify-center">
                   {completed ? (
@@ -270,7 +334,7 @@ function CreateAuctionListingPage() {
                   </p>
 
                   <p className="text-sm text-emerald-300">
-                    AVAILABLE · 可交易
+                    遊戲已鎖定 · 待刊登
                   </p>
 
                   <p className="text-sm leading-6 text-slate-300">
@@ -424,28 +488,50 @@ function CreateAuctionListingPage() {
                   </div>
                 </div>
 
-                <div className="mt-6 rounded-lg border border-amber-900/60 bg-amber-950/20 p-4 text-sm leading-6 text-amber-100">
-                  目前為競拍刊登 UI 測試階段。
-                  後端所有權驗證與物品鎖定功能尚未完成，
-                  暫時不開放正式送出。
+                <div className="mt-6 rounded-lg border border-cyan-800/60 bg-cyan-950/20 p-4 text-sm leading-6 text-cyan-100">
+                  確認刊登後，商品將進入競拍狀態。
+                  競拍期間物品將被鎖定，無法重複刊登。
                 </div>
+
+                {submitError && (
+                  <div
+                    role="alert"
+                    className="mt-4 rounded-lg border border-red-700/60 bg-red-950/30 p-4 text-sm text-red-300"
+                  >
+                    {submitError}
+                  </div>
+                )}
 
                 <div className="mt-6 flex gap-3">
                   <button
                     type="button"
+                    disabled={submitting}
                     onClick={() => setStep("form")}
                     className="flex-1 rounded-lg border border-cyan-900 px-4 py-3 text-slate-300 hover:bg-cyan-950"
                   >
                     返回修改
                   </button>
 
+
                   <button
                     type="button"
-                    disabled
-                    className="flex-[2] cursor-not-allowed rounded-lg bg-amber-700/40 px-4 py-3 font-semibold text-amber-100/50"
+                    onClick={() => void handleCreateAuction()}
+                    disabled={submitting}
+                    className="flex flex-[2] items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-3 font-semibold text-[#091521] transition hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    正式確認刊登（尚未開放）
+                    {submitting ? (
+                      <>
+                        <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                        正在建立拍賣...
+                      </>
+                    ) : (
+                      <>
+                        <Gavel size={18} />
+                        正式確認刊登
+                      </>
+                    )}
                   </button>
+
                 </div>
               </section>
             )}

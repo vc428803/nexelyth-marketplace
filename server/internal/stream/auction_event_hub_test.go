@@ -6,7 +6,7 @@ import (
 )
 
 func TestAuctionEventHubPublish(t *testing.T) {
-	hub := NewAuctionEventHub()
+	hub := NewAuctionEventHub(nil)
 
 	// 兩個不同的拍賣
 	auctionA := "auction-A"
