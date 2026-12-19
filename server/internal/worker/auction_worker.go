@@ -8,12 +8,13 @@ import (
 	"todo_api/internal/repository"
 	"todo_api/internal/stream"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
-	// 每 30 分鐘進行一次保底檢查
-	auctionCheckInterval = 30 * time.Minute
+	// 每 5 秒開始一輪到期檢查。
+	auctionCheckInterval = 5 * time.Second
 
 	// 單次查詢逾時
 	auctionQueryTimeout = 15 * time.Second
@@ -26,7 +27,7 @@ const (
 //
 // 執行流程：
 // 1. 啟動時立即檢查逾期拍賣
-// 2. 每 30 分鐘執行保底檢查
+// 2. 每 5 秒重新掃描到期拍賣
 // 3. 收到 ctx.Done() 後停止
 func StartAuctionWorker(
 	ctx context.Context,
@@ -74,116 +75,64 @@ func StartAuctionWorker(
 	}
 }
 
-func checkExpiredAuctions(
-	ctx context.Context,
-	pool *pgxpool.Pool,
-	auctionHub *stream.AuctionEventHub,
-) {
-	// 若已收到停止訊號，不再查詢資料庫。
-	if ctx.Err() != nil {
-		return
+type dueAuction struct {
+	ID      string
+	EndTime time.Time
+}
+
+func checkExpiredAuctions(ctx context.Context, pool *pgxpool.Pool, auctionHub *stream.AuctionEventHub) {
+	cutoff := time.Now()
+	var after dueAuction
+	for ctx.Err() == nil {
+		batch, err := loadExpiredBatch(ctx, pool, cutoff, after)
+		if err != nil {
+			if ctx.Err() == nil {
+				slog.Error("Failed to load expired auctions", "error", err)
+			}
+			return
+		}
+		if len(batch) == 0 {
+			return
+		}
+		settleExpiredBatch(ctx, pool, auctionHub, batch)
+		if len(batch) < auctionBatchSize {
+			return
+		}
+		// Advance even when an individual settlement fails. The next sweep retries it.
+		after = batch[len(batch)-1]
 	}
+}
 
-	slog.Info("Checking expired auctions")
-
-	// ========================================
-	// 1. 限制資料庫查詢時間
-	// ========================================
-	queryCtx, cancel := context.WithTimeout(
-		ctx,
-		auctionQueryTimeout,
-	)
+func loadExpiredBatch(ctx context.Context, pool *pgxpool.Pool, cutoff time.Time, after dueAuction) ([]dueAuction, error) {
+	queryCtx, cancel := context.WithTimeout(ctx, auctionQueryTimeout)
 	defer cancel()
 
-	// ========================================
-	// 2. 查詢待結算拍賣
-	// ========================================
+	var afterEnd *time.Time
+	var afterID *string
+	if after.ID != "" {
+		afterEnd, afterID = &after.EndTime, &after.ID
+	}
 	rows, err := pool.Query(queryCtx, `
-		SELECT id
+		SELECT id, end_time
 		FROM auction_listings
-		WHERE status = 'active'
-		  AND end_time <= NOW()
+		WHERE status = 'active' AND end_time <= $1
+		  AND ($2::timestamptz IS NULL OR (end_time, id) > ($2, $3::uuid))
 		ORDER BY end_time, id
-		LIMIT $1
-	`, auctionBatchSize)
-
+		LIMIT $4
+	`, cutoff, afterEnd, afterID, auctionBatchSize)
 	if err != nil {
-		if ctx.Err() != nil {
-			return
-		}
-
-		slog.Error(
-			"Failed to query expired auctions",
-			"error", err,
-		)
-		return
+		return nil, err
 	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[dueAuction])
+}
 
-	// ========================================
-	// 3. 收集待結算拍賣 ID
-	// ========================================
-	var listingIDs []string
-
-	for rows.Next() {
-		var listingID string
-
-		if err := rows.Scan(&listingID); err != nil {
-			slog.Error(
-				"Failed to scan auction ID",
-				"error", err,
-			)
-			rows.Close()
-			return
-		}
-
-		listingIDs = append(listingIDs, listingID)
-	}
-
-	if err := rows.Err(); err != nil {
-		rows.Close()
-
-		if ctx.Err() != nil {
-			return
-		}
-
-		slog.Error(
-			"Failed to read expired auctions",
-			"error", err,
-		)
-		return
-	}
-
-	// ========================================
-	// 4. 關閉 Rows，釋放資料庫連線
-	// ========================================
-	rows.Close()
-	cancel()
-
-	if ctx.Err() != nil {
-		return
-	}
-
-	// ========================================
-	// 5. 沒有待結算拍賣
-	// ========================================
-	if len(listingIDs) == 0 {
-		slog.Info("No expired auctions to settle")
-		return
-	}
-
-	slog.Info(
-		"Expired auctions found",
-		"count", len(listingIDs),
-	)
-
-	// ========================================
-	// 6. 逐筆執行結算
-	// ========================================
+func settleExpiredBatch(ctx context.Context, pool *pgxpool.Pool, auctionHub *stream.AuctionEventHub, batch []dueAuction) {
 	successCount := 0
 	failedCount := 0
 	skippedCount := 0
 
-	for _, listingID := range listingIDs {
+	for _, auction := range batch {
+		listingID := auction.ID
 
 		// 每筆結算前檢查取消訊號。
 		if ctx.Err() != nil {
@@ -273,7 +222,7 @@ func checkExpiredAuctions(
 	// ========================================
 	slog.Info(
 		"Auction settlement batch finished",
-		"total", len(listingIDs),
+		"total", len(batch),
 		"success", successCount,
 		"failed", failedCount,
 		"skipped", skippedCount,

@@ -16,7 +16,8 @@ NEXELYTH Marketplace 是面向遊戲玩家的 Web 虛擬資產交易平台，整
 - **錢包金流**：競標資金保留（`BID_HOLD`）、被超越時的釋放邏輯（`BID_RELEASE`）、成交入帳（`SALE`）及交易流水。
 - **即時競標**：`AuctionEventHub`、`GET /auctions/:id/stream`、出價成功後發布 `auction.bid.updated`；React `EventSource` 搭配 TanStack Query 更新畫面。
 - **成交結算**：`SettleAuctionWithResult()` 處理成交收款、保留金結算、物品所有權轉移及重複結算防護。
-- **背景任務**：Auction Worker 啟動即掃描，之後每 30 分鐘掃描到期拍賣，每批最多 100 筆。
+- **收款錢包**：新帳號註冊時建立 0 G 錢包，刊登前會檢查賣家錢包。遷移 `000018_backfill_account_wallets` 為舊帳號補建缺少的錢包，保留既有餘額。
+- **背景任務**：Auction Worker 啟動即掃描，之後每 5 秒掃描到期拍賣，每頁處理最多 100 筆，同一輪繼續處理下一頁。
 - **錢包介面**：顯示可動用餘額、競標保留金與資金合計；保留原有 `wallet:updated` 刷新機制。
 
 ### 待完成驗證

@@ -20,6 +20,8 @@ var (
 	ErrAuctionItemUnavailable = errors.New("auction item unavailable")
 )
 
+var ErrAuctionSellerWalletMissing = errors.New("seller wallet is missing")
+
 // 建立一筆新的拍賣商品
 func CreateAuctionListing(
 	pool *pgxpool.Pool,
@@ -85,6 +87,20 @@ func CreateAuctionListing(
 
 	if !isTradeable || status != "AVAILABLE" {
 		return nil, ErrAuctionItemUnavailable
+	}
+
+	// Lock the seller wallet through listing commit so settlement has a payout account.
+	var payoutWalletID string
+	err = tx.QueryRow(ctx, `
+		SELECT id FROM wallets
+		WHERE user_id = $1 AND currency_code = 'G'
+		FOR KEY SHARE
+	`, sellerID).Scan(&payoutWalletID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrAuctionSellerWalletMissing
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load payout wallet: %w", err)
 	}
 
 	// 3. 從資料庫資料建立競拍紀錄

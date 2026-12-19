@@ -34,16 +34,24 @@ func GetUserByEmail(pool *pgxpool.Pool, email string) (*models.User, error) {
 	return &user, nil
 }
 
-// CreateUser inserts a new user and returns the generated UUID.
+// CreateUser registers an account and its zero-balance G wallet atomically.
 // The database UNIQUE constraint on email prevents duplicate accounts.
 func CreateUser(pool *pgxpool.Pool, email, passwordHash string) (*models.User, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	const query = `
-		INSERT INTO users (email, password)
-		VALUES ($1, $2)
-		RETURNING id, email, created_at, updated_at
+		WITH new_user AS (
+			INSERT INTO users (email, password)
+			VALUES ($1, $2)
+			RETURNING id, email, created_at, updated_at
+		), new_wallet AS (
+			INSERT INTO wallets (user_id, currency_code, balance)
+			SELECT id, 'G', 0 FROM new_user
+			RETURNING user_id
+		)
+		SELECT u.id, u.email, u.created_at, u.updated_at
+		FROM new_user u JOIN new_wallet w ON w.user_id = u.id
 	`
 
 	var user models.User

@@ -94,6 +94,10 @@ func CreateAuctionListingHandler(
 					"error": "item is not owned by current user",
 				})
 
+			case errors.Is(err, repository.ErrAuctionSellerWalletMissing):
+				c.JSON(http.StatusConflict, gin.H{
+					"error": "seller wallet is missing",
+				})
 			case errors.Is(err, repository.ErrAuctionItemUnavailable):
 				c.JSON(http.StatusConflict, gin.H{
 					"error": "item is unavailable for auction",
