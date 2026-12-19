@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: nexelyth-marketplace
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: "off"
+    healthCheckPath: /marketplace-api/
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: POSTGRES_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
