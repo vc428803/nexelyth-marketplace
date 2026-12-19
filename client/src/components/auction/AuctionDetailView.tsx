@@ -34,6 +34,9 @@ type Props = {
   onBack: () => void;
   onPlaceBid?: (amount: number, raiseOwnBid: boolean) => void | Promise<void>;
   isSubmitting?: boolean;
+  pendingBid?: number;
+  onRetryBid?: () => void;
+  outcome?: { won: boolean; price: number } | null;
   bidError?: string | null;
   acceptedBid?: number | null;
   isLeading?: boolean;
@@ -62,6 +65,9 @@ export default function AuctionDetailView({
   onBack,
   onPlaceBid,
   isSubmitting = false,
+  pendingBid,
+  onRetryBid,
+  outcome,
   bidError,
   acceptedBid,
   isLeading = false,
@@ -83,6 +89,7 @@ export default function AuctionDetailView({
   const endMs = new Date(listing.end_time).getTime();
   const active = listing.status.toLowerCase() === "active" && Number.isFinite(endMs) && endMs > now;
   const auctionStatus = listing.status.toLowerCase();
+  const bidLocked = isSubmitting || pendingBid != null || !!outcome;
 
   const statusLabel =
     auctionStatus === "completed"
@@ -99,7 +106,7 @@ export default function AuctionDetailView({
   const canSubmit =
     !!onPlaceBid &&
     active &&
-    !isSubmitting &&
+    !bidLocked &&
     (!isLeading || raising) &&
     validAmount(parsedAmount) &&
     parsedAmount >= minBid;
@@ -149,28 +156,45 @@ export default function AuctionDetailView({
               <div className="flex items-center justify-between text-sm"><span className="text-slate-400">最低加價金額</span><span>{currencyLabel}{formatAmount(listing.min_increment)}</span></div>
             </div>
 
-            {active && acceptedBid != null && (
+            {outcome ? (
               <p role="status" className="mt-4 text-sm text-emerald-300">
-                已接受你的出價 {currencyLabel}{formatAmount(acceptedBid)}
+                {outcome.won ? "已成交，你已得標" : "已成交"}。成交金額 {formatAmount(outcome.price)} G
+              </p>
+            ) : acceptedBid != null && (
+              <p role="status" className="mt-4 text-sm text-emerald-300">
+                出價成功，金額 {formatAmount(acceptedBid)} G
               </p>
             )}
-            {active && isLeading && !raising ? (
+            {!outcome && pendingBid != null && !isSubmitting && !onRetryBid && (
+              <p role="status" className="mt-4 text-sm text-cyan-200">
+                正在確認 {formatAmount(pendingBid)} G 的出價，連線恢復後會自動查詢。
+              </p>
+            )}
+            {active && onRetryBid && pendingBid != null && (
+              <div className="mt-4 space-y-2">
+                <p role="status" className="text-sm text-cyan-200">尚未查到這筆出價，可以重試。</p>
+                <button type="button" onClick={onRetryBid} className="rounded-lg border border-cyan-700 px-4 py-2 text-cyan-200">
+                  重試出價 {formatAmount(pendingBid)} G
+                </button>
+              </div>
+            )}
+            {active && !outcome && isLeading && !raising ? (
               <div className="mt-6 space-y-3">
                 <p role="status" className="text-emerald-300">
                   你目前以 {currencyLabel}{formatAmount(listing.current_price)} 領先。
                 </p>
-                <button type="button" disabled={isSubmitting} className="rounded-lg border border-cyan-700 px-4 py-2 text-cyan-200"
+                <button type="button" disabled={bidLocked} className="rounded-lg border border-cyan-700 px-4 py-2 text-cyan-200"
                   onClick={() => { setAmount(""); setRaiseAtPrice(listing.current_price); }}>
                   我要再次加價
                 </button>
                 {bidError && <p role="alert" className="text-sm text-rose-300">{bidError}</p>}
               </div>
-            ) : active ? (
+            ) : active && !outcome ? (
               <form onSubmit={submit} className="mt-6 space-y-3">
                 <label htmlFor="nexelyth-bid-amount" className="block text-sm font-semibold text-amber-200">出價金額</label>
                 <div className="flex flex-col gap-3 sm:flex-row">
                   <input id="nexelyth-bid-amount" type="number" step="1" min={minBid} inputMode="numeric" value={amount}
-                    onChange={(e) => setAmount(e.target.value)} disabled={!onPlaceBid || !active || isSubmitting}
+                    onChange={(e) => setAmount(e.target.value)} disabled={!onPlaceBid || bidLocked}
                     className="min-w-0 flex-1 rounded-lg border border-cyan-700 bg-[#071d31] px-4 py-3 text-lg tabular-nums text-white outline-none focus:border-amber-400 disabled:opacity-50" />
                   <button
                     type="submit"

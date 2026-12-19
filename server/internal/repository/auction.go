@@ -373,7 +373,22 @@ func GetAuctionBidsByListingID(ctx context.Context, pool *pgxpool.Pool, listingI
 
 // PlaceBid 建立一筆出價，並同步更新 auction_listings 的 current_price / highest_bidder_id
 // 這裡一定要用 transaction，避免多人同時出價造成資料不一致
-func PlaceBid(pool *pgxpool.Pool, listingID string, bidderID string, bidAmount int64, raiseOwnBid bool) error {
+var ErrBidAlreadyRecorded = errors.New("bid request already recorded")
+
+func GetBidAttempt(ctx context.Context, pool *pgxpool.Pool, listingID, bidderID, requestID string) (models.BidAttempt, error) {
+	var result models.BidAttempt
+	err := pool.QueryRow(ctx, `
+		SELECT b.bid_amount, a.status, a.current_price,
+		       COALESCE(a.status = 'completed' AND a.highest_bidder_id = $2, false),
+		       a.status = 'active' AND a.end_time > statement_timestamp()
+		FROM auction_listings a
+		LEFT JOIN auction_bids b ON b.id = $3 AND b.listing_id = a.id AND b.bidder_id = $2
+		WHERE a.id = $1
+	`, listingID, bidderID, requestID).Scan(&result.Amount, &result.AuctionStatus, &result.FinalPrice, &result.Won, &result.CanRetry)
+	return result, err
+}
+
+func PlaceBid(pool *pgxpool.Pool, listingID string, bidderID string, bidAmount int64, raiseOwnBid bool, requestID string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
@@ -408,6 +423,22 @@ func PlaceBid(pool *pgxpool.Pool, listingID string, bidderID string, bidAmount i
 	)
 	if err != nil {
 		return fmt.Errorf("load listing: %w", err)
+	}
+
+	// 同一拍賣的出價持有相同列鎖，重送與原始請求只能依序執行。
+	if requestID != "" {
+		var recordedAmount int64
+		err = tx.QueryRow(ctx, `
+			SELECT bid_amount FROM auction_bids WHERE id = $1 AND listing_id = $2 AND bidder_id = $3
+		`, requestID, listingID, bidderID).Scan(&recordedAmount)
+		switch {
+		case err == nil && recordedAmount == bidAmount:
+			return ErrBidAlreadyRecorded
+		case err == nil:
+			return errors.New("bid request amount does not match")
+		case !errors.Is(err, pgx.ErrNoRows):
+			return fmt.Errorf("load bid request: %w", err)
+		}
 	}
 
 	if sellerID == bidderID {
@@ -563,10 +594,10 @@ func PlaceBid(pool *pgxpool.Pool, listingID string, bidderID string, bidAmount i
 
 	err = tx.QueryRow(ctx, `
         INSERT INTO auction_bids
-            (listing_id, bidder_id, bid_amount)
-        VALUES ($1, $2, $3)
+            (listing_id, bidder_id, bid_amount, id)
+        VALUES ($1, $2, $3, COALESCE(NULLIF($4, '')::uuid, gen_random_uuid()))
         RETURNING id
-    `, listingID, bidderID, bidAmount).Scan(&newBidID)
+    `, listingID, bidderID, bidAmount, requestID).Scan(&newBidID)
 	if err != nil {
 		return err
 	}

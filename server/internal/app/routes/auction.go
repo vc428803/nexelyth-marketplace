@@ -47,6 +47,10 @@ func RegisterAuctionRoutes(
 		"/auctions/:id/bids",
 		handlers.GetAuctionBidsHandler(auctionReads),
 	)
+	router.GET(
+		"/auctions/:id/bid-attempts/:requestID",
+		handlers.GetBidAttemptHandler(pool, cfg),
+	)
 
 	// SSE：訂閱指定拍賣的即時事件
 	router.GET(

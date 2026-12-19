@@ -24,6 +24,28 @@ type AuctionDetailData = {
   bids: AuctionDetailBid[];
 };
 
+type PendingBid = { requestId: string; amount: number; raiseOwnBid: boolean };
+type BidAttempt = {
+  amount: number | null;
+  auction_status: string;
+  final_price: number;
+  won: boolean;
+  can_retry: boolean;
+};
+
+function readPendingBid(key: string): PendingBid | null {
+  try {
+    const bid = JSON.parse(sessionStorage.getItem(key) ?? "null") as PendingBid | null;
+    if (bid && /^[\da-f-]{36}$/i.test(bid.requestId) &&
+        Number.isSafeInteger(bid.amount) && bid.amount > 0 && typeof bid.raiseOwnBid === "boolean") {
+      return bid;
+    }
+  } catch {
+    // The in-memory attempt still protects the current page if storage is unavailable.
+  }
+  return null;
+}
+
 async function fetchAuctionDetail(
   id: string,
   signal: AbortSignal,
@@ -80,18 +102,24 @@ async function fetchAuctionDetail(
 
 function AuctionDetailRoute() {
   const { id } = Route.useParams();
-  return <AuctionDetailPage key={id} id={id} />;
+  const userId = useContext(AuthContext)?.userInfo?.id;
+  return <AuctionDetailPage key={`${id}:${userId ?? ""}`} id={id} userId={userId} />;
 }
 
-function AuctionDetailPage({ id }: { id: string }) {
+function AuctionDetailPage({ id, userId }: { id: string; userId?: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const storageKey = `auction-bid:${userId}:${id}`;
+  const auctionPath = `/auctions/${encodeURIComponent(id)}`;
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [bidError, setBidError] = useState("");
   const [acceptedBid, setAcceptedBid] = useState<number | null>(null);
+  const [pending, setPending] = useState(() => userId ? readPendingBid(storageKey) : null);
+  const [retryAllowed, setRetryAllowed] = useState(false);
+  const [settlement, setSettlement] = useState<{ won: boolean; price: number } | null>(null);
   const bidInFlight = useRef(false);
-  const userId = useContext(AuthContext)?.userInfo?.id;
+  const rejectedBid = useRef("");
 
   const auctionQuery = useQuery({
     queryKey: ["auction", id],
@@ -142,26 +170,89 @@ function AuctionDetailPage({ id }: { id: string }) {
     };
   }, [id, queryClient]);
 
-  // 呼叫 Go 後端提交出價
-  async function handlePlaceBid(amount: number, raiseOwnBid: boolean) {
-    if (bidInFlight.current) return;
+  useEffect(() => {
+    if (!pending || isSubmitting || retryAllowed) return;
 
+    let timer: number | undefined;
+    let checking = false;
+    const lifetime = new AbortController();
+
+    async function check() {
+      if (checking || !navigator.onLine || lifetime.signal.aborted) return;
+      window.clearTimeout(timer);
+      checking = true;
+      try {
+        const response = await fetch(
+          apiUrl(`${auctionPath}/bid-attempts/${pending!.requestId}`),
+          {
+            credentials: "include",
+            cache: "no-store",
+            signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(8000)]),
+          },
+        );
+        if (!response.ok) throw new Error("Bid status unavailable");
+        const result = (await response.json()) as BidAttempt;
+        if (lifetime.signal.aborted) return;
+        if (typeof result.can_retry !== "boolean" || typeof result.auction_status !== "string" ||
+            (result.amount !== pending!.amount && result.amount !== null)) {
+          throw new Error("Unexpected bid status");
+        }
+
+        if (result.auction_status === "completed") {
+          setSettlement({ won: result.won, price: result.final_price });
+        } else if (result.amount !== null) {
+          setAcceptedBid(result.amount);
+        } else if (result.can_retry && !rejectedBid.current) {
+          setRetryAllowed(true);
+          return;
+        } else if (result.can_retry) {
+          setBidError(rejectedBid.current);
+        }
+
+        try { sessionStorage.removeItem(storageKey); } catch { /* storage unavailable */ }
+        setPending(null);
+        void queryClient.invalidateQueries({ queryKey: ["auction", id] });
+        window.dispatchEvent(new Event("wallet:updated"));
+      } catch {
+        if (!lifetime.signal.aborted) timer = window.setTimeout(check, 4000);
+      } finally {
+        checking = false;
+      }
+    }
+
+    window.addEventListener("online", check);
+    void check();
+    return () => {
+      lifetime.abort();
+      window.clearTimeout(timer);
+      window.removeEventListener("online", check);
+    };
+  }, [auctionPath, id, isSubmitting, pending, queryClient, retryAllowed, storageKey]);
+
+  async function submitBid(bid: PendingBid) {
     bidInFlight.current = true;
     setIsSubmitting(true);
+    setPending(bid);
+    setRetryAllowed(false);
+    setAcceptedBid(null);
     setBidError("");
+    rejectedBid.current = "";
+    try { sessionStorage.setItem(storageKey, JSON.stringify(bid)); } catch { /* storage unavailable */ }
 
     try {
       const response = await fetch(
-        apiUrl(`/auctions/${encodeURIComponent(id)}/bids`),
+        apiUrl(`${auctionPath}/bids`),
         {
           method: "POST",
           credentials: "include",
+          signal: AbortSignal.timeout(12000),
           headers: {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            bid_amount: amount,
-            raise_own_bid: raiseOwnBid,
+            bid_amount: bid.amount,
+            raise_own_bid: bid.raiseOwnBid,
+            request_id: bid.requestId,
           }),
         },
       );
@@ -171,34 +262,33 @@ function AuctionDetailPage({ id }: { id: string }) {
         error?: string;
       };
 
-      if (!response.ok) {
-        throw new Error(
-          result.error || `出價失敗 (${response.status})`,
-        );
-      }
-
-      setAcceptedBid(amount);
-
-      // 出價成功後同步錢包餘額
-      window.dispatchEvent(new Event("wallet:updated"));
-    } catch (err) {
-      console.error("Place bid failed:", err);
-
-      setBidError(
-        err instanceof Error
-          ? err.message
-          : "出價失敗，請稍後再試",
-      );
-    } finally {
-      // 重新取得伺服器狀態後才解除提交鎖定。
-      try {
+      if (response.ok && result.message === "bid placed successfully") {
+        setAcceptedBid(bid.amount);
+        try { sessionStorage.removeItem(storageKey); } catch { /* storage unavailable */ }
+        setPending(null);
+        window.dispatchEvent(new Event("wallet:updated"));
         await queryClient.invalidateQueries({ queryKey: ["auction", id] });
-      } finally {
-        bidInFlight.current = false;
-        setIsSubmitting(false);
+      } else if (response.status === 400 && result.error) {
+        rejectedBid.current = result.error;
       }
+    } catch {
+      // The POST might have committed. Confirm its exact ID before offering a retry.
+    } finally {
+      bidInFlight.current = false;
+      setIsSubmitting(false);
     }
   }
+
+  function handlePlaceBid(amount: number, raiseOwnBid: boolean) {
+    if (!userId || pending || bidInFlight.current) return;
+    return submitBid({ requestId: crypto.randomUUID(), amount, raiseOwnBid });
+  }
+
+  const completed = auctionQuery.data?.listing.status === "completed";
+  const outcome = settlement ?? (completed && auctionQuery.data ? {
+    won: !!userId && auctionQuery.data.listing.highest_bidder_id === userId,
+    price: auctionQuery.data.listing.current_price,
+  } : null);
 
   if (auctionQuery.isPending) {
     return (
@@ -231,6 +321,11 @@ function AuctionDetailPage({ id }: { id: string }) {
       onBack={() => navigate({ to: "/Aution" })}
       onPlaceBid={handlePlaceBid}
       isSubmitting={isSubmitting}
+      pendingBid={pending?.amount}
+      onRetryBid={pending && retryAllowed && !outcome ? () => {
+        if (!bidInFlight.current) void submitBid(pending);
+      } : undefined}
+      outcome={outcome}
       bidError={bidError}
       acceptedBid={acceptedBid}
       isLeading={!!userId && auctionQuery.data.listing.highest_bidder_id === userId}

@@ -42,6 +42,15 @@ type CreateAuctionListingRequest struct {
 
 // PlaceBidRequest 是某個使用者出價時前端送來的資料 => 這是使用者出價時，前端送進來的資料。
 type PlaceBidRequest struct {
-	BidAmount   int64 `json:"bid_amount" binding:"required"`
-	RaiseOwnBid bool  `json:"raise_own_bid"`
+	BidAmount   int64  `json:"bid_amount" binding:"required"`
+	RaiseOwnBid bool   `json:"raise_own_bid"`
+	RequestID   string `json:"request_id" binding:"omitempty,uuid"`
+}
+
+type BidAttempt struct {
+	Amount        *int64 `json:"amount"`
+	AuctionStatus string `json:"auction_status"`
+	FinalPrice    int64  `json:"final_price"`
+	Won           bool   `json:"won"`
+	CanRetry      bool   `json:"can_retry"`
 }

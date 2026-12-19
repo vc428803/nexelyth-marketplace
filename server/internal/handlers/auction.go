@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -175,7 +176,7 @@ func PlaceBidHandler(
 
 		// 3. 解析出價請求
 		var req models.PlaceBidRequest
-		if err := c.BindJSON(&req); err != nil {
+		if err := c.ShouldBindJSON(&req); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{
 				"error": err.Error(),
 			})
@@ -189,7 +190,12 @@ func PlaceBidHandler(
 			userID,
 			req.BidAmount,
 			req.RaiseOwnBid,
+			req.RequestID,
 		)
+		if errors.Is(err, repository.ErrBidAlreadyRecorded) {
+			c.JSON(http.StatusOK, gin.H{"message": "bid placed successfully"})
+			return
+		}
 
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{
@@ -210,6 +216,35 @@ func PlaceBidHandler(
 		c.JSON(http.StatusOK, gin.H{
 			"message": "bid placed successfully",
 		})
+	}
+}
+
+func GetBidAttemptHandler(pool *pgxpool.Pool, cfg *config.Config) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		userID, err := getUserIDFromCookie(c, cfg)
+		if err != nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			return
+		}
+		var params struct {
+			ListingID string `uri:"id" binding:"required,uuid"`
+			RequestID string `uri:"requestID" binding:"required,uuid"`
+		}
+		if err := c.ShouldBindUri(&params); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid bid request"})
+			return
+		}
+		result, err := repository.GetBidAttempt(c.Request.Context(), pool, params.ListingID, userID, params.RequestID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "auction listing not found"})
+			return
+		}
+		if err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "bid status unavailable"})
+			return
+		}
+		c.JSON(http.StatusOK, result)
 	}
 }
 
