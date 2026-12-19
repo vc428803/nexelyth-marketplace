@@ -11,12 +11,6 @@ import {
 } from "@tanstack/react-query";
 import { AuthProvider } from "./context/auth-context";
 
-const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
-
-if (!PUBLISHABLE_KEY) {
-  throw new Error("Missing Publishable Key");
-}
-
 const queryClient = new QueryClient();
 
 const rootElement = document.getElementById("root");
